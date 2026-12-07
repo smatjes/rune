@@ -620,17 +620,24 @@ impl QueueInterface for MetalQueue {
                     Held { cb, value: st.last, keep: Keep::default() }
                 }
             };
-            if !output.transaction {
+            // In a transaction, or at once, the drawable presents here once the GPU has its
+            // work: the transaction's commit, or the layer's display sync as it is then, takes
+            // it, rather than Metal's handler on another thread.
+            let here = output.transaction || output.at_once.is_some();
+            if !here {
                 cb.presentDrawable(mtl_drawable);
             }
-            let wait_cb = output.transaction.then(|| cb.clone());
+            let wait_cb = here.then(|| cb.clone());
             self.0.commit_pending(&mut st, value, cb, keep, Some(drawable.clone()));
             st.frames.push_back(value);
             wait_cb
         };
         if let Some(cb) = wait_cb {
             cb.waitUntilScheduled();
-            mtl_drawable.present();
+            match &output.at_once {
+                Some(layer) => super::surface::present_at_once(layer, mtl_drawable),
+                None => mtl_drawable.present(),
+            }
         }
     }
 }

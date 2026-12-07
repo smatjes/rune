@@ -177,8 +177,15 @@ impl FrameHost for WindowFrame<'_> {
         }
         .allowed();
         // Only a timer woke the resting window: build the frame first, and take no drawable
-        // when it draws what's on screen.
-        let quiet = l.timer_frame.take_quiet() && !hidden && !live_resize && l.presented.is_some()
+        // when it draws what's on screen. So too for a tick of the running display link that
+        // nothing reached the window for since its last frame, with nothing moving: the frame
+        // before kept the link going (a timer due by this tick, say), and this one may well
+        // draw the same.
+        #[cfg(target_os = "macos")]
+        let link_only = untouched && !app_wake_pending && target.is_some() && !self.host.app.rt().animating;
+        #[cfg(not(target_os = "macos"))]
+        let link_only = false;
+        let quiet = (l.timer_frame.take_quiet() || link_only) && !hidden && !live_resize && l.presented.is_some()
             && !self.host.app.compositor_draws_own()
             && self.host.trace.is_none() && self.host.args.trace.is_none()
             && self.host.app.rt().live_visible()
@@ -263,8 +270,10 @@ impl FrameHost for WindowFrame<'_> {
         #[cfg(target_os = "windows")]
         if l.native.video_layers.needs_frame() { return false; }
         let now = self.state.now.unwrap_or_else(crate::time::now);
+        // A timer due by the running link's next tick needs no drawable now: the link stays on
+        // for it (`on_unchanged`). One that isn't running yet starts for it.
         #[cfg(target_os = "macos")]
-        let next_tick = if self.state.deferred { l.native.pacing.as_ref().map(|p| p.tick_after(now)) } else { l.next_tick(now) };
+        let next_tick = if self.state.deferred { l.native.pacing.as_ref().map(|p| p.tick_after(now)) } else { None };
         #[cfg(not(target_os = "macos"))]
         let next_tick = l.next_tick(now);
         self.state.looped.is_none()
@@ -283,12 +292,19 @@ impl FrameHost for WindowFrame<'_> {
         #[cfg(target_os = "macos")]
         l.redraw_step(RedrawEvent::DrewOutsidePaint);
         // When `deferred` is true, the link was already `Stopped` or `Coasting`: leave a coasting
-        // countdown running without aborting or extending it.
+        // countdown running without aborting or extending it. A running link stays on for a
+        // timer due by its next tick, whose frame then decides again; otherwise nothing moves
+        // or waits (`Presented::unchanged`), and the window rests.
         #[cfg(target_os = "macos")]
-        if !self.state.deferred { l.stop_pacing(); }
+        let waits = !self.state.deferred && crate::window::surface::timer_wants_frame_core(self.host.app.rt(), l.next_tick(crate::time::now()));
+        #[cfg(not(target_os = "macos"))]
+        let waits = false;
+        #[cfg(target_os = "macos")]
+        if !self.state.deferred && !waits { l.stop_pacing(); }
         #[cfg(not(target_os = "macos"))]
         l.stop_pacing();
-        self.host.meter.set_pacing(l.pacing_state(false));
+        self.host.idle = !waits;
+        self.host.meter.set_pacing(l.pacing_state(waits));
         self.state.redraw_stage.end();
         self.host.frame_reports.unchanged(self.state.target);
     }
@@ -333,6 +349,11 @@ impl FrameHost for WindowFrame<'_> {
         #[cfg(target_os = "macos")]
         l.restore_hidden_drawable();
         let Some(surface) = l.surface.as_ref() else { return Acquire::Missed(Missed::Unconfigured) };
+        // A frame let through at once for urgent work (a key's echo) presents at once too:
+        // not behind paced frames waiting for their refreshes, but in their place at the next.
+        // Paced and animating frames stay display-synced.
+        #[cfg(target_os = "macos")]
+        crate::gpu::present_at_once(surface, self.state.urgent_admitted);
         let frame = {
             let _acquire = StageGuard::enter(FrameStage::Acquire);
             match acquire(surface, gpu, &l.config, l.surface_ok, 1, &mut self.host.meter) {

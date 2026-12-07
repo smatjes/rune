@@ -90,6 +90,23 @@ pub fn with_layer<R>(surface: &wgpu::Surface<'_>, f: impl FnOnce(&AnyObject) -> 
     None
 }
 
+/// Whether the drawables `surface` gives from now on present at once, rather than in turn on
+/// the display's refreshes: a frame drawn in a hurry (a key's echo) then doesn't queue behind
+/// frames already waiting for theirs, and the compositor shows it at its next refresh in their
+/// place. Each such present turns `CAMetalLayer.displaySyncEnabled` off for itself alone, so
+/// the frames after it are display-synced again. Only on Rune's native Metal backend, where it
+/// returns true; a layer configured without display sync is left as it is.
+#[cfg(target_os = "macos")]
+pub fn present_at_once(surface: &wgpu::Surface<'_>, on: bool) -> bool {
+    #[cfg(feature = "metal-backend")]
+    return metal::set_present_at_once(surface, on);
+    #[cfg(not(feature = "metal-backend"))]
+    {
+        let _ = (surface, on);
+        false
+    }
+}
+
 /// Whether `queue` is Rune's native Metal backend's, where a frame's submit and present commit
 /// one command buffer, too cheap to hand to a present thread.
 #[cfg(target_os = "macos")]

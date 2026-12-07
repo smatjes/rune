@@ -40,13 +40,15 @@ impl Presented {
         Self::settle_core(this, rt.core(), config, moving, next_tick, rests, composed)
     }
 
+    /// A frame that settled but for a timer due by the display link's next tick is kept too:
+    /// the link runs on for that timer, and the frame it draws may be this one again, which
+    /// then takes no drawable either.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn settle_core(this: &mut Option<Self>, rt: &RuntimeCore, config: &wgpu::SurfaceConfiguration,
         moving: bool, next_tick: Option<crate::time::Instant>, rests: bool, composed: bool) -> bool {
-        let idle = !(moving || rt.stale() || rt.live_pending() || rt.host.window_frame.is_some()
-            || super::pacing::timer_wants_frame_core(rt, next_tick));
-        if idle && rests { Self::record_core(this, rt, config, composed) } else { *this = None }
-        idle
+        let settled = !(moving || rt.stale() || rt.live_pending() || rt.host.window_frame.is_some());
+        if settled && rests { Self::record_core(this, rt, config, composed) } else { *this = None }
+        settled && !super::pacing::timer_wants_frame_core(rt, next_tick)
     }
 
     #[cfg_attr(not(test), allow(dead_code))]

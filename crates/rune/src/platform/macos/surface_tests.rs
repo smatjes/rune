@@ -571,7 +571,8 @@ fn metal_layer_shrinks_drawable_size_while_hidden_and_restores_before_draw() {
 /// Verifies on a standalone detached `CAMetalLayer` (never attached to any `NSWindow` or
 /// `NSView`) that `surface_config_with(..., vsync)` drives `CAMetalLayer.displaySyncEnabled`
 /// (`true` -> synced `AutoVsync`, `false` -> unsynced `AutoNoVsync`) on both Rune's native Metal
-/// backend and wgpu's Metal backend.
+/// backend and wgpu's Metal backend. A frame presented at once (`present_at_once`, the native
+/// backend only) turns display sync off for itself alone: the layer is synced again after it.
 #[test]
 fn metal_layer_display_sync_follows_vsync_setting() {
     use objc2::runtime::{AnyClass, AnyObject, Bool};
@@ -587,11 +588,21 @@ fn metal_layer_display_sync_follows_vsync_setting() {
             ..Default::default()
         }))
         .expect("Metal adapter");
-        let (device, _queue) = pollster::block_on(adapter.request_device(&Default::default())).expect("Metal device");
+        let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).expect("Metal device");
         let display_sync = || -> bool {
             // SAFETY: `layer` is a live `CAMetalLayer`; `displaySyncEnabled` returns `BOOL`.
             let on: Bool = unsafe { msg_send![&*layer, displaySyncEnabled] };
             on.as_bool()
+        };
+        let present_one = || {
+            objc2::rc::autoreleasepool(|_| {
+                let frame = match surface.get_current_texture() {
+                    wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
+                    other => panic!("{label}: drawable: {other:?}"),
+                };
+                queue.submit([device.create_command_encoder(&Default::default()).finish()]);
+                queue.present(frame);
+            })
         };
 
         let (synced, _) = crate::window::surface_config_with(&surface, &adapter, (64, 32), true, false, false, true)
@@ -599,12 +610,24 @@ fn metal_layer_display_sync_follows_vsync_setting() {
         assert_eq!(synced.present_mode, wgpu::PresentMode::AutoVsync, "{label}: default vsync uses AutoVsync");
         surface.configure(&device, &synced);
         assert!(display_sync(), "{label}: default vsync enables CAMetalLayer.displaySyncEnabled");
+        let native = crate::gpu::present_at_once(&surface, true);
+        assert_eq!(native, label == "native-metal", "{label}: only the native backend presents at once");
+        present_one();
+        assert!(display_sync(), "{label}: a frame presented at once leaves the layer synced");
+        crate::gpu::present_at_once(&surface, false);
+        present_one();
+        assert!(display_sync(), "{label}: and so does an ordinary one");
+        device.poll(wgpu::PollType::wait_indefinitely()).expect("retire presented frames");
 
         let (unsynced, _) = crate::window::surface_config_with(&surface, &adapter, (64, 32), true, false, false, false)
             .expect("unsynced surface config");
         assert_eq!(unsynced.present_mode, wgpu::PresentMode::AutoNoVsync, "{label}: vsync(false) uses AutoNoVsync");
         surface.configure(&device, &unsynced);
         assert!(!display_sync(), "{label}: vsync(false) disables CAMetalLayer.displaySyncEnabled");
+        crate::gpu::present_at_once(&surface, true);
+        present_one();
+        assert!(!display_sync(), "{label}: a frame presented at once leaves an unsynced layer unsynced");
+        device.poll(wgpu::PollType::wait_indefinitely()).expect("retire presented frames");
         drop(surface);
     };
 

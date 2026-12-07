@@ -34,8 +34,8 @@ pub enum FrameOutcome {
     /// Encoded and submitted to the GPU, then presented: a visible window's frame, its first
     /// frame during creation included, or a hidden launcher's.
     Drawn,
-    /// A frame only a timer asked for, whose build draws what is already on screen: it took
-    /// no drawable and encoded nothing.
+    /// A frame only a timer asked for (or, on macOS, a display-link tick nothing asked for),
+    /// whose build draws what is already on screen: it took no drawable and encoded nothing.
     Unchanged,
     /// Due but not drawn: the window is covered, minimised or occluded, or no drawable came in
     /// time. The runtime may still have stepped.
@@ -91,7 +91,9 @@ impl FrameEncoded {
     /// admission ([`AppHandle::wake_urgent`](crate::AppHandle::wake_urgent),
     /// [`AppHandle::update_urgent`](crate::AppHandle::update_urgent), or
     /// [`Tx::request_urgent_frame`](crate::Tx::request_urgent_frame)), bypassing `Wait` once
-    /// by advancing the link's target to now. `false` for normal paced or rested frames,
+    /// by advancing the link's target to now. On Rune's native Metal backend such a frame also
+    /// presents at once, without display sync, in place of frames still waiting for their
+    /// refreshes. `false` for normal paced or rested frames,
     /// `Unchanged`/`Skipped` frames, and platforms without display-link pacing.
     pub fn urgent_admitted(&self) -> bool { self.urgent_admitted }
 }

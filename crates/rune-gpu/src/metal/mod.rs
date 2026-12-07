@@ -195,6 +195,13 @@ pub(crate) fn layer<'s>(surface: &'s wgpu::Surface<'_>) -> Option<&'s objc2::run
     surface.as_custom::<surface::MetalSurface>().map(|s| -> &objc2::runtime::AnyObject { s.layer() })
 }
 
+/// Whether the drawables `surface` gives from now on present at once (`MetalSurface::set_at_once`).
+/// False when the surface isn't this backend's.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn set_present_at_once(surface: &wgpu::Surface<'_>, on: bool) -> bool {
+    surface.as_custom::<surface::MetalSurface>().map(|s| s.set_at_once(on)).is_some()
+}
+
 macro_rules! send_sync {
     ($($t:ty),*) => { $(
         // SAFETY: Metal devices, queues, resources and events are thread-safe; command buffers,

@@ -5,10 +5,13 @@
 #![allow(unsafe_code)]
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use objc2_core_foundation::CGSize;
 use objc2_quartz_core::{CALayer, CAMetalDrawable, CAMetalLayer};
 use objc2::rc::{Retained, autoreleasepool};
+use objc2::runtime::ProtocolObject;
+use objc2_metal::MTLDrawable;
 use parking_lot::Mutex;
 use raw_window_metal::Layer;
 use wgpu::custom::*;
@@ -20,6 +23,8 @@ use super::{MetalDevice, Obj, Shared, send_sync};
 pub(crate) struct MetalSurface {
     layer: Retained<CAMetalLayer>,
     configured: Mutex<Option<(Arc<Shared>, wgpu::TextureFormat)>>,
+    /// The next drawable acquired presents at once ([`MetalSurface::set_at_once`]).
+    at_once: AtomicBool,
 }
 
 #[derive(Debug)]
@@ -27,6 +32,9 @@ pub(crate) struct MetalOutput {
     pub(super) drawable: Option<Obj<dyn CAMetalDrawable>>,
     /// The layer's `presentsWithTransaction` when the drawable was acquired.
     pub(super) transaction: bool,
+    /// The layer, when this drawable presents at once rather than on its turn at a refresh
+    /// (`MetalSurface::set_at_once`, on a display-synced macOS layer).
+    pub(super) at_once: Option<Retained<CAMetalLayer>>,
     shared: Option<Arc<Shared>>,
 }
 
@@ -45,11 +53,17 @@ pub(super) unsafe fn create(target: wgpu::SurfaceTargetUnsafe) -> DispatchSurfac
     };
     // SAFETY: `into_raw` hands over its retain of a CAMetalLayer.
     let layer = unsafe { Retained::from_raw(layer.into_raw().as_ptr().cast::<CAMetalLayer>()) }.expect("a CAMetalLayer");
-    DispatchSurface::custom(MetalSurface { layer, configured: Mutex::new(None) })
+    DispatchSurface::custom(MetalSurface { layer, configured: Mutex::new(None), at_once: AtomicBool::new(false) })
 }
 
 impl MetalSurface {
     pub(super) fn layer(&self) -> &CAMetalLayer { &self.layer }
+
+    /// Whether the drawables acquired from now on present at once: without display sync, so
+    /// one doesn't queue behind frames waiting for their refreshes, and the compositor shows
+    /// it at its next refresh instead, in their place. Each such present turns display sync
+    /// off for itself alone and back on (macOS; a layer already unsynced is left as it is).
+    pub(super) fn set_at_once(&self, on: bool) { self.at_once.store(on, Ordering::Relaxed); }
 }
 
 /// The `NSWindow` hosting `layer`: the first ancestor layer whose delegate answers `window` is
@@ -86,6 +100,31 @@ fn occluded(layer: &CALayer) -> bool {
 
 #[cfg(not(target_os = "macos"))]
 fn occluded(_: &CALayer) -> bool { false }
+
+/// Whether `layer` shows its drawables in turn, each on a refresh (iOS layers always do, and
+/// have no other way).
+#[cfg(target_os = "macos")]
+fn synced(layer: &CAMetalLayer) -> bool { layer.displaySyncEnabled() }
+
+#[cfg(not(target_os = "macos"))]
+fn synced(_: &CAMetalLayer) -> bool { false }
+
+/// Presents `drawable` at once on its display-synced `layer`: display sync is off for this
+/// present only, read when it's made, and on again for the frames after it. A layer configured
+/// unsynced since the drawable came is left so.
+#[cfg(target_os = "macos")]
+pub(super) fn present_at_once(layer: &CAMetalLayer, drawable: &ProtocolObject<dyn MTLDrawable>) {
+    if !layer.displaySyncEnabled() {
+        drawable.present();
+        return;
+    }
+    layer.setDisplaySyncEnabled(false);
+    drawable.present();
+    layer.setDisplaySyncEnabled(true);
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(super) fn present_at_once(_: &CAMetalLayer, drawable: &ProtocolObject<dyn MTLDrawable>) { drawable.present(); }
 
 impl SurfaceInterface for MetalSurface {
     fn get_capabilities(&self, _: &DispatchAdapter) -> wgpu::SurfaceCapabilities {
@@ -188,12 +227,14 @@ impl SurfaceInterface for MetalSurface {
             Some((shared, format)) => (Some(shared), format),
             None => (None, wgpu::TextureFormat::Bgra8Unorm),
         };
-        let none = |status, shared| (None, status, DispatchSurfaceOutputDetail::custom(MetalOutput { drawable: None, transaction: false, shared }));
+        let none = |status, shared| (None, status, DispatchSurfaceOutputDetail::custom(MetalOutput { drawable: None, transaction: false, at_once: None, shared }));
         if occluded(&self.layer) { return none(wgpu::SurfaceStatus::Occluded, shared) }
         if let Some(shared) = &shared { shared.pace(); }
         let Some(drawable) = autoreleasepool(|_| self.layer.nextDrawable()) else { return none(wgpu::SurfaceStatus::Timeout, shared) };
         let texture = MetalTexture { raw: Arc::new(TextureRaw::drawable(drawable.texture(), format)), shared: None };
-        let output = MetalOutput { drawable: Some(drawable), transaction: self.layer.presentsWithTransaction(), shared };
+        let transaction = self.layer.presentsWithTransaction();
+        let at_once = (self.at_once.load(Ordering::Relaxed) && !transaction && synced(&self.layer)).then(|| self.layer.clone());
+        let output = MetalOutput { drawable: Some(drawable), transaction, at_once, shared };
         (Some(DispatchTexture::custom(texture)), wgpu::SurfaceStatus::Good, DispatchSurfaceOutputDetail::custom(output))
     }
 }

@@ -71,6 +71,23 @@ fn a_timer_asking_for_the_next_frame_waits_a_frame_without_a_display_link() {
     assert!(wait >= polled + TIMER_FRAME - Duration::from_micros(1) && wait <= polled + TIMER_FRAME + Duration::from_micros(1));
     assert!(timer_wants_frame(&rt, Some(polled + Duration::from_millis(8))), "a paced surface draws it next tick");
     assert!(!timer_wants_frame(&rt, None), "an unpaced one doesn't keep the loop turning");
+    // The link runs on for that tick, and the frame keeps what it drew: the one the timer asks
+    // for may draw the same and take no drawable. A moving frame keeps nothing.
+    let config = wgpu::SurfaceConfiguration {
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        format: wgpu::TextureFormat::Bgra8UnormSrgb,
+        width: 20,
+        height: 20,
+        present_mode: wgpu::PresentMode::AutoVsync,
+        desired_maximum_frame_latency: 2,
+        alpha_mode: wgpu::CompositeAlphaMode::Opaque,
+        view_formats: vec![],
+        color_space: Default::default(),
+    };
+    let mut presented = None;
+    assert!(!Presented::settle(&mut presented, &rt, &config, false, Some(polled + Duration::from_millis(8)), true, false), "not idle");
+    assert!(presented.as_ref().is_some_and(|p| p.same(&rt, &config)), "kept for the next tick's frame");
+    assert!(!Presented::settle(&mut presented, &rt, &config, true, None, true, false) && presented.is_none(), "a moving frame keeps nothing");
     // A timer longer than a frame keeps its own time.
     let mut rt = Runtime::new(0u32, |_, _| crate::el(), (10.0, 10.0), crate::Env::default());
     rt.wall_start = Some(start);
