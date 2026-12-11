@@ -50,10 +50,13 @@ fn premultiply_rgba_scales_rgb_and_preserves_alpha() {
 
 #[test]
 fn mac_click_classification_splits_primary_and_secondary_or_control() {
-    assert_eq!(classify_mac_click(false, false), MacClickAction::Activate);
-    assert_eq!(classify_mac_click(true, false), MacClickAction::ShowMenu);
-    assert_eq!(classify_mac_click(false, true), MacClickAction::ShowMenu);
-    assert_eq!(classify_mac_click(true, true), MacClickAction::ShowMenu);
+    assert_eq!(classify_mac_click(false, false, false), MacClickAction::Activate);
+    assert_eq!(classify_mac_click(true, false, false), MacClickAction::ShowMenu);
+    assert_eq!(classify_mac_click(false, true, false), MacClickAction::ShowMenu);
+    assert_eq!(classify_mac_click(true, true, false), MacClickAction::ShowMenu);
+    // Menu on a primary click: every click opens it.
+    assert_eq!(classify_mac_click(false, false, true), MacClickAction::ShowMenu);
+    assert_eq!(classify_mac_click(true, false, true), MacClickAction::ShowMenu);
 }
 
 #[test]

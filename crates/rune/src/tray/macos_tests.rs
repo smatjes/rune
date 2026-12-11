@@ -98,6 +98,7 @@ fn new_with_fake(
         menu: spec.menu,
         rect: None,
         highlighted: false,
+        menu_on_primary: false,
     }));
     let target = alloc_button_target(mtm, id, model.clone(), Arc::new(on_event));
     let fake = Rc::new(FakeStatusItem::new());
@@ -175,10 +176,11 @@ fn event_action_classifies_synthetic_nsevent_clicks() {
         )
         .unwrap()
     };
-    assert_eq!(event_action(None), MacClickAction::Activate);
-    assert_eq!(event_action(Some(&mk(NSEventType::LeftMouseUp, NSEventModifierFlags::empty()))), MacClickAction::Activate);
-    assert_eq!(event_action(Some(&mk(NSEventType::RightMouseUp, NSEventModifierFlags::empty()))), MacClickAction::ShowMenu);
-    assert_eq!(event_action(Some(&mk(NSEventType::LeftMouseUp, NSEventModifierFlags::Control))), MacClickAction::ShowMenu);
+    assert_eq!(event_action(None, false), MacClickAction::Activate);
+    assert_eq!(event_action(Some(&mk(NSEventType::LeftMouseUp, NSEventModifierFlags::empty())), false), MacClickAction::Activate);
+    assert_eq!(event_action(Some(&mk(NSEventType::RightMouseUp, NSEventModifierFlags::empty())), false), MacClickAction::ShowMenu);
+    assert_eq!(event_action(Some(&mk(NSEventType::LeftMouseUp, NSEventModifierFlags::Control)), false), MacClickAction::ShowMenu);
+    assert_eq!(event_action(Some(&mk(NSEventType::LeftMouseUp, NSEventModifierFlags::empty())), true), MacClickAction::ShowMenu);
 }
 
 #[test]

@@ -144,15 +144,20 @@ pub struct TraySpec {
     pub(crate) icon_name: String,
     pub(crate) icon: TrayIcon,
     pub(crate) menu: Vec<TrayItem>,
+    pub(crate) menu_on_primary: bool,
 }
 impl TraySpec {
     pub fn new(id: impl Into<String>, title: impl Into<String>, icon: TrayIcon) -> Self {
-        Self { id: id.into(), title: title.into(), tooltip: String::new(), icon_name: String::new(), icon, menu: Vec::new() }
+        Self { id: id.into(), title: title.into(), tooltip: String::new(), icon_name: String::new(), icon, menu: Vec::new(), menu_on_primary: false }
     }
     pub fn tooltip(mut self, tooltip: impl Into<String>) -> Self { self.tooltip = tooltip.into(); self }
     /// A freedesktop icon theme name (Linux `IconName`) a host may draw instead of the pixels.
     pub fn icon_name(mut self, name: impl Into<String>) -> Self { self.icon_name = name.into(); self }
     pub fn menu(mut self, menu: Vec<TrayItem>) -> Self { self.menu = menu; self }
+    /// macOS: a primary click opens the menu too, as menu bar items usually do, and
+    /// `TrayEvent::Activate` comes only while the menu is empty. Linux and Windows keep
+    /// their convention (primary click activates, secondary click opens the menu).
+    pub fn menu_on_primary(mut self, on: bool) -> Self { self.menu_on_primary = on; self }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -573,10 +578,11 @@ pub(super) enum MacClickAction {
     ShowMenu,
 }
 
-/// Primary click activates; secondary click or Control-click opens the tray menu.
+/// Primary click activates (or, with `menu_on_primary`, opens the menu); secondary click or
+/// Control-click opens the tray menu.
 #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
-pub(super) fn classify_mac_click(is_right_button: bool, control_modifier: bool) -> MacClickAction {
-    if is_right_button || control_modifier {
+pub(super) fn classify_mac_click(is_right_button: bool, control_modifier: bool, menu_on_primary: bool) -> MacClickAction {
+    if is_right_button || control_modifier || menu_on_primary {
         MacClickAction::ShowMenu
     } else {
         MacClickAction::Activate

@@ -1,5 +1,6 @@
-//! `NSStatusBar` / `NSStatusItem` on macOS. Primary clicks send `TrayEvent::Activate`;
-//! secondary clicks and Control-clicks open the flat `NSMenu`, whose picks send
+//! `NSStatusBar` / `NSStatusItem` on macOS. Primary clicks send `TrayEvent::Activate`
+//! (or, with `TraySpec::menu_on_primary`, open the menu); secondary clicks and
+//! Control-clicks open the flat `NSMenu`, whose picks send
 //! `TrayEvent::Menu`. `Tray::new` must run on the main thread; `set_menu`, `set_tooltip`,
 //! `set_icon`, `set_icon_name`, `set_title`, `set_highlighted`, `rect` and `Drop` may be
 //! called from any thread (AppKit calls dispatch to the main queue when off the main thread).
@@ -46,6 +47,7 @@ struct Model {
     menu: Vec<TrayItem>,
     rect: Option<[i32; 4]>,
     highlighted: bool,
+    menu_on_primary: bool,
 }
 
 /// Thin platform seam around `NSStatusBar` / `NSStatusItem` / `NSStatusBarButton`, so headless
@@ -238,7 +240,11 @@ define_class!(
         fn click(&self, _sender: Option<&AnyObject>) {
             let Some(mtm) = MainThreadMarker::new() else { return };
             let event = NSApplication::sharedApplication(mtm).currentEvent();
-            self.handle_click(mtm, event_action(event.as_deref()));
+            let model = self.ivars().model.lock().unwrap_or_else(|e| e.into_inner());
+            // An empty menu has nothing to open: the click activates.
+            let menu_on_primary = model.menu_on_primary && !model.menu.is_empty();
+            drop(model);
+            self.handle_click(mtm, event_action(event.as_deref(), menu_on_primary));
         }
     }
 );
@@ -296,11 +302,11 @@ fn dispatch_event(on_event: &Handler, event: TrayEvent) {
     }
 }
 
-fn event_action(event: Option<&NSEvent>) -> MacClickAction {
+fn event_action(event: Option<&NSEvent>, menu_on_primary: bool) -> MacClickAction {
     let Some(event) = event else { return MacClickAction::Activate };
     let is_right = matches!(event.r#type(), NSEventType::RightMouseUp | NSEventType::RightMouseDown);
     let control = event.modifierFlags().contains(NSEventModifierFlags::Control);
-    classify_mac_click(is_right, control)
+    classify_mac_click(is_right, control, menu_on_primary)
 }
 
 fn valid_thickness(thickness: f64) -> f64 {
@@ -607,6 +613,7 @@ impl Native {
             menu: spec.menu,
             rect: None,
             highlighted: false,
+            menu_on_primary: spec.menu_on_primary,
         }));
         let target = alloc_button_target(mtm, id, model.clone(), on_event);
         let host = Rc::new(SystemStatusItem::new(mtm, bar, &target)?);
