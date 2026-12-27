@@ -609,6 +609,7 @@ impl Running {
                 let (dx, dy) = crate::input::host_events::wheel_page_delta(self.app.rt(), dx_pages, dy_pages, shift);
                 let notch = dx_pages.fract() == 0.0 && dy_pages.fract() == 0.0;
                 let input = crate::input::host_events::WheelInput {
+                    momentum: false,
                     dx, dy, ticks: None, mods, phase: crate::GesturePhase::Moved, precise: false, notch, pinch: false,
                 };
                 let (redraw, wheel_used) = crate::input::host_events::web_wheel(self.app.rt_mut(), input, self.input.document, self.input.fit_height);
@@ -726,6 +727,7 @@ impl Running {
                 // desktop mouse wheels so WheelLock uses its idle timeout.
                 let phase = crate::input::host_events::gesture_phase(*phase);
                 let input = crate::input::host_events::WheelInput {
+                    momentum: false,
                     dx, dy, ticks: None, mods: crate::window::map_mods(self.input.mods), phase, precise, notch, pinch: false,
                 };
                 let (redraw, wheel_used) = crate::input::host_events::web_wheel(self.app.rt_mut(), input, self.input.document, self.input.fit_height);

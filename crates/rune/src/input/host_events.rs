@@ -44,6 +44,8 @@ pub(crate) struct WheelInput {
     pub ticks: Option<f32>,
     pub mods: crate::Mods,
     pub phase: crate::GesturePhase,
+    /// The platform says the content coasts after the fingers lifted.
+    pub momentum: bool,
     pub precise: bool,
     pub notch: bool,
     /// Whether Ctrl+wheel tries `pinch_wheel` before scrolling.

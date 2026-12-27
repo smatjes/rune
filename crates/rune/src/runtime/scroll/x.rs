@@ -367,11 +367,13 @@ impl WheelLock {
 
     /// The platform began a gesture at `now`: its first delta picks the axis afresh, unless it
     /// is the momentum of one that just ended.
-    fn began(&mut self, now: f64, active: bool, queued: bool, pending: Option<Attempt>) {
-        let momentum = !self.phase.momentum() && (active || queued) && self.phase.ended().is_some_and(|e| now - e <= MOMENTUM_GAP);
+    /// `coasting`: the platform says it is momentum, so no time tells it from a new touch
+    /// (it may begin late, or after the window lost the gesture).
+    fn began(&mut self, now: f64, active: bool, queued: bool, coasting: bool, pending: Option<Attempt>) {
+        let momentum = !self.phase.momentum() && (active || queued) && self.phase.ended().is_some_and(|e| coasting || now - e <= MOMENTUM_GAP);
         // A new touch is a new run; its momentum keeps the one it has.
         if !momentum { self.restart(pending); self.vertical = None; }
-        self.phase = if momentum { WheelPhase::Momentum { at: now } } else { WheelPhase::Phased { at: now } };
+        self.phase = if momentum || coasting { WheelPhase::Momentum { at: now } } else { WheelPhase::Phased { at: now } };
     }
 
     /// The platform ended the gesture at `now`, keeping the phase it had.
@@ -468,9 +470,9 @@ impl requests::ScrollTables {
     }
 
     #[inline]
-    pub(super) fn wheel_began_at(&mut self, now: f64, queued: bool, pending: Option<Attempt>) {
+    pub(super) fn wheel_began_at(&mut self, now: f64, queued: bool, coasting: bool, pending: Option<Attempt>) {
         let active = self.wheel_lock.owner() != &WheelOwner::Unpicked;
-        self.wheel_lock.began(now, active, queued, pending);
+        self.wheel_lock.began(now, active, queued, coasting, pending);
     }
 
     #[inline]
@@ -565,13 +567,16 @@ impl RuntimeCore {
 
     /// The platform began a trackpad gesture (winit's `TouchPhase::Started` on a wheel event):
     /// its first delta picks the axis afresh, unless it is the momentum of one that just ended.
-    pub fn wheel_began(&mut self) {
+    pub fn wheel_began(&mut self) { self.wheel_began_as(false); }
+
+    /// [`Self::wheel_began`], with whether the platform says the gesture is momentum.
+    pub(crate) fn wheel_began_as(&mut self, coasting: bool) {
         let now = self.now_clock();
         let gesture = self.scroll.wheel_lock.gesture;
         // A delta queued for `on_wheel` handlers hasn't picked who has the gesture yet.
         let queued = self.wheel_queued(Some(gesture));
         let pending = self.wheel_pending();
-        self.scroll.wheel_began_at(now, queued, pending);
+        self.scroll.wheel_began_at(now, queued, coasting, pending);
     }
 
     /// The platform ended a trackpad gesture (`TouchPhase::Ended` or `Cancelled`).

@@ -1129,6 +1129,7 @@ impl EventProcessor {
             // evdev (and XInput2 in turn) as axis motion, so we don't otherwise
             // special-case these button presses.
             4..=7 => WindowEvent::MouseWheel {
+                momentum: false,
                 device_id,
                 delta: match event.detail {
                     4 => MouseScrollDelta::LineDelta(0.0, 1.0),
@@ -1212,7 +1213,7 @@ impl EventProcessor {
                     ScrollOrientation::Vertical => MouseScrollDelta::LineDelta(0.0, -delta as f32),
                 };
 
-                WindowEvent::MouseWheel { device_id, delta, phase: TouchPhase::Moved }
+                WindowEvent::MouseWheel { device_id, delta, phase: TouchPhase::Moved, momentum: false }
             } else {
                 WindowEvent::AxisMotion { device_id, axis: i as u32, value: unsafe { *value } }
             };

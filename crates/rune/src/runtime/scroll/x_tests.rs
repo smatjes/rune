@@ -87,13 +87,13 @@ fn an_ended_gestures_momentum_has_the_gap_its_end_time_measures() {
     lock.ended_at(1.0);
     let gesture = lock.gesture;
     let soon = 1.0 + MOMENTUM_GAP * 0.5;
-    lock.began(soon, true, false, None);
+    lock.began(soon, true, false, false, None);
     assert_eq!(lock.phase, WheelPhase::Momentum { at: soon }, "within the gap: its momentum");
     assert_eq!(lock.gesture, gesture, "keeping the gesture");
     assert!(lock.momentum());
     lock.ended_at(2.0);
     assert_eq!(lock.phase, WheelPhase::Ended { at: 2.0, from: GestureKind::Momentum });
-    lock.began(2.0 + MOMENTUM_GAP * 0.5, true, false, None);
+    lock.began(2.0 + MOMENTUM_GAP * 0.5, true, false, false, None);
     assert!(matches!(lock.phase, WheelPhase::Phased { .. }), "one that ended as momentum is a new touch");
     assert!(!lock.momentum());
 
@@ -102,8 +102,32 @@ fn an_ended_gestures_momentum_has_the_gap_its_end_time_measures() {
     lock.set_owner(lock.gesture, WheelOwner::Vertical);
     lock.ended_at(1.0);
     let gesture = lock.gesture;
-    lock.began(1.0 + MOMENTUM_GAP + 0.01, true, false, None);
+    lock.began(1.0 + MOMENTUM_GAP + 0.01, true, false, false, None);
     assert_ne!(lock.gesture, gesture, "after the gap it is its own gesture");
+}
+
+#[test]
+fn momentum_the_platform_names_is_never_a_new_touch() {
+    let plain = crate::Mods::default();
+    // Begun long after the fingers lifted: still that gesture's.
+    let mut lock = WheelLock::default();
+    lock.began(0.0, false, false, false, None);
+    lock.delta(0.0, 0.0, -10.0, plain, None);
+    lock.set_owner(lock.gesture, WheelOwner::Vertical);
+    lock.ended_at(1.0);
+    let gesture = lock.gesture;
+    lock.began(1.0 + MOMENTUM_GAP * 5.0, true, false, true, None);
+    assert_eq!(lock.gesture, gesture, "keeping the gesture");
+    assert!(lock.momentum());
+    // Begun after the window lost the gesture: nobody's yet, and still momentum.
+    lock.lost(None);
+    lock.began(3.0, false, false, true, None);
+    assert!(lock.momentum());
+    assert_eq!(lock.owner(), &WheelOwner::Unpicked);
+    // A finger catching it is a new touch.
+    lock.ended_at(3.1);
+    lock.began(3.1, true, false, false, None);
+    assert!(!lock.momentum());
 }
 
 /// The queued deltas of an unphased gesture that ended before the frame drained them still
@@ -285,7 +309,7 @@ fn wheel_walk(acts: &[WAct]) {
                 now += gap;
                 let active = lock.owner() != &WheelOwner::Unpicked;
                 let pending = (*queued).then_some(running(&lock));
-                lock.began(now, active, *queued, pending);
+                lock.began(now, active, *queued, false, pending);
                 let dev_active = dev.run_gesture == dev.gesture && dev.owner != DevOwner::Unpicked;
                 dev.began(now, dev_active, *queued, *queued);
             }

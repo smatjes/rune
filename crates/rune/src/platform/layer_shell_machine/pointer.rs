@@ -226,6 +226,7 @@ pub(crate) fn step(state: &mut State, event: Event) -> Effects<Effect> {
     let ticks = if shift_turn { None } else { raw_ticks.map(clean) };
 
     Effects::one(Effect::Wheel(WheelInput {
+        momentum: false,
         dx,
         dy,
         ticks,

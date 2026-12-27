@@ -5,6 +5,11 @@ without a code change (goldens, layout, input), newest first, with the rev that 
 
 ## dev
 
+- **macOS: a trackpad's momentum is told by AppKit, not guessed by time.** `WheelEvent::momentum` is set
+  from `NSEvent.momentumPhase`, so coasting that begins late, or after the window lost focus, no
+  longer arrives as a new touch. winit's `WindowEvent::MouseWheel` carries it as `momentum`; other
+  platforms report `false` and keep the time rule.
+
 - **A script event aimed at a `key` lands on the part of the element that is shown** (`--script`,
   `--window-script`, `drag_files` / `drop_files` with `"key"`): the centre of its drawn box inside
   its ancestors' clips and the window. Before, it landed on the box's own centre: for an element

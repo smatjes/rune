@@ -16,11 +16,11 @@ impl Host {
         true
     }
 
-    pub(super) fn on_wheel(&mut self, delta: winit::event::MouseScrollDelta, phase: winit::event::TouchPhase) {
+    pub(super) fn on_wheel(&mut self, delta: winit::event::MouseScrollDelta, phase: winit::event::TouchPhase, momentum: bool) {
         let Some(l) = self.win.as_mut() else { return };
         let app = &mut *self.app;
         let scale = l.window.scale_factor() as f32;
-        host_events::wheel(app.rt_mut(), delta, gesture_phase(phase), scale, self.mods);
+        let _ = host_events::wheel_from_delta_as(app.rt_mut(), delta, gesture_phase(phase), momentum, scale, crate::window::map_mods(self.mods));
         l.request_redraw();
         let _ = crate::window::frame_hold::step(&mut self.frame_hold, crate::window::FrameHoldEvent::Reset);
     }

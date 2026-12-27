@@ -66,7 +66,7 @@ impl RuntimeCore {
         if !self.pointer.is_touch_input() {
             self.sync_primary_pointer(cx::PrimaryPointer::Hover);
         }
-        if ev.phase == GesturePhase::Began { self.wheel_began(); }
+        if ev.phase == GesturePhase::Began { self.wheel_began_as(ev.momentum); }
         let moved = ev.dx != 0.0 || ev.dy != 0.0;
         if moved {
             self.dismiss_help();

@@ -34,6 +34,7 @@ fn pointer_wheel_value120_and_discrete_match_wayland_window_units_and_signs() {
     assert!(step(&mut state, Event::Axis { axis: Axis::Vertical, value: 15.0 }).is_empty());
     let got: Vec<_> = step(&mut state, Event::Frame { mods: plain, framed: true }).into_iter().collect();
     assert_eq!(got, [Effect::Wheel(WheelInput {
+        momentum: false,
         dx: 0.0, dy: -WHEEL_LINE_POINTS, ticks: Some(-1.0), mods: plain, phase: GesturePhase::Moved,
         precise: false, notch: true, pinch: true,
     })]);
@@ -48,6 +49,7 @@ fn pointer_wheel_value120_and_discrete_match_wayland_window_units_and_signs() {
     step(&mut state, Event::AxisSource(AxisSource::Wheel));
     let got: Vec<_> = step(&mut state, Event::Frame { mods: plain, framed: true }).into_iter().collect();
     assert_eq!(got, [Effect::Wheel(WheelInput {
+        momentum: false,
         dx: 0.0, dy: WHEEL_LINE_POINTS, ticks: Some(1.0), mods: plain, phase: GesturePhase::Moved,
         precise: false, notch: true, pinch: true,
     })]);
@@ -58,6 +60,7 @@ fn pointer_wheel_value120_and_discrete_match_wayland_window_units_and_signs() {
     step(&mut state, Event::Axis { axis: Axis::Vertical, value: 3.75 });
     let got: Vec<_> = step(&mut state, Event::Frame { mods: plain, framed: true }).into_iter().collect();
     assert_eq!(got, [Effect::Wheel(WheelInput {
+        momentum: false,
         dx: 0.0, dy: -30.0, ticks: Some(-0.25), mods: plain, phase: GesturePhase::Moved,
         precise: false, notch: false, pinch: true,
     })]);
@@ -68,6 +71,7 @@ fn pointer_wheel_value120_and_discrete_match_wayland_window_units_and_signs() {
     step(&mut state, Event::Axis { axis: Axis::Vertical, value: 15.0 });
     let got: Vec<_> = step(&mut state, Event::Frame { mods: plain, framed: true }).into_iter().collect();
     assert_eq!(got, [Effect::Wheel(WheelInput {
+        momentum: false,
         dx: 0.0, dy: -WHEEL_LINE_POINTS, ticks: Some(-1.0), mods: plain, phase: GesturePhase::Moved,
         precise: false, notch: true, pinch: true,
     })]);
@@ -78,6 +82,7 @@ fn pointer_wheel_value120_and_discrete_match_wayland_window_units_and_signs() {
     step(&mut state, Event::AxisValue120 { axis: Axis::Vertical, value120: 120 });
     let got: Vec<_> = step(&mut state, Event::Frame { mods: shift, framed: true }).into_iter().collect();
     assert_eq!(got, [Effect::Wheel(WheelInput {
+        momentum: false,
         dx: -WHEEL_LINE_POINTS, dy: 0.0, ticks: None, mods: shift, phase: GesturePhase::Moved,
         precise: false, notch: true, pinch: true,
     })]);
@@ -87,6 +92,7 @@ fn pointer_wheel_value120_and_discrete_match_wayland_window_units_and_signs() {
     step(&mut state, Event::AxisValue120 { axis: Axis::Horizontal, value120: -120 });
     let got: Vec<_> = step(&mut state, Event::Frame { mods: shift, framed: true }).into_iter().collect();
     assert_eq!(got, [Effect::Wheel(WheelInput {
+        momentum: false,
         dx: WHEEL_LINE_POINTS, dy: 0.0, ticks: Some(0.0), mods: shift, phase: GesturePhase::Moved,
         precise: false, notch: true, pinch: true,
     })]);
@@ -107,6 +113,7 @@ fn pointer_touchpad_axis_frames_apply_finger_gain_and_track_phases() {
     step(&mut state, Event::Axis { axis: Axis::Horizontal, value: -1.0 });
     let got: Vec<_> = step(&mut state, Event::Frame { mods: plain, framed: true }).into_iter().collect();
     assert_eq!(got, [Effect::Wheel(WheelInput {
+        momentum: false,
         dx: FINGER_POINTS_PER_AXIS_UNIT as f32,
         dy: (-2.5 * FINGER_POINTS_PER_AXIS_UNIT) as f32,
         ticks: None, mods: plain, phase: GesturePhase::Began, precise: true, notch: false, pinch: true,
@@ -118,6 +125,7 @@ fn pointer_touchpad_axis_frames_apply_finger_gain_and_track_phases() {
     step(&mut state, Event::AxisStop { axis: Axis::Horizontal });
     let got: Vec<_> = step(&mut state, Event::Frame { mods: plain, framed: true }).into_iter().collect();
     assert_eq!(got, [Effect::Wheel(WheelInput {
+        momentum: false,
         dx: 0.0, dy: (-3.0 * FINGER_POINTS_PER_AXIS_UNIT) as f32,
         ticks: None, mods: plain, phase: GesturePhase::Moved, precise: true, notch: false, pinch: true,
     })]);
@@ -126,6 +134,7 @@ fn pointer_touchpad_axis_frames_apply_finger_gain_and_track_phases() {
     step(&mut state, Event::AxisStop { axis: Axis::Vertical });
     let got: Vec<_> = step(&mut state, Event::Frame { mods: plain, framed: true }).into_iter().collect();
     assert_eq!(got, [Effect::Wheel(WheelInput {
+        momentum: false,
         dx: 0.0, dy: 0.0, ticks: None, mods: plain, phase: GesturePhase::Ended, precise: true, notch: false, pinch: true,
     })]);
     step(&mut state, Event::AxisStop { axis: Axis::Horizontal });
@@ -137,6 +146,7 @@ fn pointer_touchpad_axis_frames_apply_finger_gain_and_track_phases() {
     step(&mut state, Event::Axis { axis: Axis::Vertical, value: 5.0 });
     let got: Vec<_> = step(&mut state, Event::Frame { mods: plain, framed: true }).into_iter().collect();
     assert_eq!(got, [Effect::Wheel(WheelInput {
+        momentum: false,
         dx: 0.0, dy: -5.0, ticks: None, mods: plain, phase: GesturePhase::Moved, precise: true, notch: false, pinch: true,
     })]);
 
@@ -146,6 +156,7 @@ fn pointer_touchpad_axis_frames_apply_finger_gain_and_track_phases() {
     step(&mut state, Event::Axis { axis: Axis::Vertical, value: 1.0 });
     let got: Vec<_> = step(&mut state, Event::Frame { mods: plain, framed: true }).into_iter().collect();
     assert_eq!(got, [Effect::Wheel(WheelInput {
+        momentum: false,
         dx: 0.0, dy: -FINGER_POINTS_PER_AXIS_UNIT as f32,
         ticks: None, mods: plain, phase: GesturePhase::Began, precise: true, notch: false, pinch: true,
     })]);
@@ -157,6 +168,7 @@ fn pointer_touchpad_axis_frames_apply_finger_gain_and_track_phases() {
     step(&mut state, Event::Axis { axis: Axis::Vertical, value: 1.0 });
     let got: Vec<_> = step(&mut state, Event::Frame { mods: plain, framed: true }).into_iter().collect();
     assert_eq!(got[0], Effect::Wheel(WheelInput {
+        momentum: false,
         dx: 0.0, dy: -FINGER_POINTS_PER_AXIS_UNIT as f32,
         ticks: None, mods: plain, phase: GesturePhase::Began, precise: true, notch: false, pinch: true,
     }));
@@ -166,6 +178,7 @@ fn pointer_touchpad_axis_frames_apply_finger_gain_and_track_phases() {
     step(&mut state, Event::Axis { axis: Axis::Vertical, value: 15.0 });
     let got: Vec<_> = step(&mut state, Event::Frame { mods: plain, framed: false }).into_iter().collect();
     assert_eq!(got, [Effect::Wheel(WheelInput {
+        momentum: false,
         dx: 0.0, dy: -15.0, ticks: None, mods: plain, phase: GesturePhase::Moved, precise: true, notch: false, pinch: true,
     })]);
 }

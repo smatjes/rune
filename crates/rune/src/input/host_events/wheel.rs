@@ -13,13 +13,14 @@ pub(crate) fn wheel_core(rt: &mut RuntimeCore, input: WheelInput) -> WheelOutcom
                     .at(x, y)
                     .mods(input.mods)
                     .phase(input.phase)
+                    .momentum(input.momentum)
                     .precise(input.precise)
                     .notch(input.notch),
             );
             WheelOutcome::Scrolled
         }
         None if input.phase == crate::GesturePhase::Began => {
-            rt.wheel_began();
+            rt.wheel_began_as(input.momentum);
             WheelOutcome::Scrolled
         }
         None if input.phase == crate::GesturePhase::Ended => {
@@ -112,6 +113,19 @@ pub(crate) fn wheel_from_delta(
     scale: f32,
     mods: crate::Mods,
 ) -> WheelOutcome {
+    wheel_from_delta_as(rt, delta, phase, false, scale, mods)
+}
+
+/// [`wheel_from_delta`], with whether the platform says the content coasts (`momentum`).
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub(crate) fn wheel_from_delta_as(
+    rt: &mut RuntimeCore,
+    delta: MouseScrollDelta,
+    phase: crate::GesturePhase,
+    momentum: bool,
+    scale: f32,
+    mods: crate::Mods,
+) -> WheelOutcome {
     let shift = crate::runtime::SHIFT_TURNS_WHEEL && mods.shift && !mods.ctrl;
     // In window points: a wheel turns as far on screen at any zoom, as Chromium's does,
     // and a pinch is the same gesture whatever the zoom.
@@ -133,6 +147,7 @@ pub(crate) fn wheel_from_delta(
     wheel_core(
         rt,
         WheelInput {
+            momentum,
             dx,
             dy,
             ticks,

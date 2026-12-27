@@ -49,6 +49,7 @@ fn send_wheel_for_platform(
     let _ = wheel_core(
         rt,
         WheelInput {
+            momentum: false,
             dx,
             dy,
             ticks,
@@ -258,6 +259,7 @@ fn web_firefox_line_delta_notches_ease_on_wheel_curve_and_pixel_deltas_stay_dire
         let precise = matches!(delta, MouseScrollDelta::PixelDelta(_));
         let notch = line_delta_is_notch(delta, is_mac, !is_mac);
         let input = WheelInput {
+            momentum: false,
             dx, dy, ticks: None, mods: crate::Mods::default(),
             phase: GesturePhase::Moved, precise, notch, pinch: false,
         };

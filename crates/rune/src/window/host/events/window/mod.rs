@@ -110,7 +110,7 @@ impl Host {
             WindowEvent::Focused(focused) => self.on_focus(focused),
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => self.on_keyboard_input(event_loop, event),
             WindowEvent::Ime(ime) => self.on_ime(event_loop, ime),
-            WindowEvent::MouseWheel { delta, phase, .. } => self.on_wheel(delta, phase),
+            WindowEvent::MouseWheel { delta, phase, momentum, .. } => self.on_wheel(delta, phase, momentum),
             WindowEvent::PinchGesture { delta, phase, .. } => self.on_pinch(delta, phase),
             WindowEvent::RotationGesture { delta, phase, .. } => self.on_rotation(delta, phase),
             WindowEvent::DoubleTapGesture { .. } => self.on_double_tap(),

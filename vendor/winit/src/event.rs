@@ -272,7 +272,10 @@ pub enum WindowEvent {
     CursorLeft { device_id: DeviceId },
 
     /// A mouse wheel movement or touchpad scroll occurred.
-    MouseWheel { device_id: DeviceId, delta: MouseScrollDelta, phase: TouchPhase },
+    ///
+    /// `momentum` is set while the content coasts after the fingers lifted, where the platform
+    /// says so (macOS, `NSEvent.momentumPhase`); `phase` is then the coasting's own.
+    MouseWheel { device_id: DeviceId, delta: MouseScrollDelta, phase: TouchPhase, momentum: bool },
 
     /// An mouse button press has been received.
     MouseInput { device_id: DeviceId, state: ElementState, button: MouseButton },
@@ -1055,6 +1058,7 @@ mod tests {
                     device_id: did,
                     delta: event::MouseScrollDelta::LineDelta(0.0, 0.0),
                     phase: event::TouchPhase::Started,
+                    momentum: false,
                 });
                 with_window_event(MouseInput {
                     device_id: did,
