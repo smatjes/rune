@@ -264,3 +264,41 @@ fn deferred_primary_drag_and_secondary_window_menu_interactions() {
         rt.pointer_up(200.0, 120.0);
     }
 }
+
+#[test]
+fn a_drag_region_with_its_own_secondary_press_opens_no_window_menu() {
+    #[derive(Default)]
+    struct State {
+        own: usize,
+        around: usize,
+    }
+
+    // A header that moves the window and opens its pane's menu, and a ground that does the
+    // first inside an element that does the second.
+    fn view(_: &State, _: &mut Cx<State>) -> El {
+        col().size(400.0, 200.0)
+            .child(row().key("header").size(400.0, 40.0).window_drag().on_secondary_press(|s: &mut State, _, _| s.own += 1))
+            .child(el().key("side").size(400.0, 40.0).on_secondary_press(|s: &mut State, _, _| s.around += 1)
+                .child(el().key("ground").size(400.0, 40.0).window_drag()))
+            .child(el().key("bare").size(400.0, 40.0).window_drag())
+    }
+
+    for trigger in [WindowMenuTrigger::OnPress, WindowMenuTrigger::OnRelease] {
+        let mut rt = Runtime::new(State::default(), view, (400.0, 200.0), Env::new(true, 1.0));
+        rt.set_window_menu_trigger(trigger);
+        rt.frame(0.0);
+        for (y, menu) in [(20.0, None), (60.0, None), (100.0, Some(WindowMenu::Pointer))] {
+            rt.secondary_down(200.0, y);
+            let pressed = rt.take_window_menu();
+            rt.secondary_up(200.0, y);
+            assert_eq!(pressed.or(rt.take_window_menu()), menu, "{trigger:?} at {y}");
+            rt.frame(0.1);
+        }
+        assert_eq!((rt.state.own, rt.state.around), (1, 1), "{trigger:?}");
+        // It still moves the window.
+        rt.pointer_down(200.0, 20.0);
+        rt.pointer_move(200.0 + super::DRAG_THRESHOLD, 20.0);
+        assert_eq!(rt.take_titlebar_action(), Some(TitlebarAction::Drag));
+        rt.pointer_up(200.0, 20.0);
+    }
+}

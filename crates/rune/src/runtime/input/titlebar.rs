@@ -636,12 +636,20 @@ impl RuntimeCore {
     pub(in crate::runtime) fn secondary_region_down(&mut self, x: f32, y: f32, captured: bool) {
         let trigger = if !captured
             && self.primary_target(x, y).is_some_and(|t| self.bare_drag_region(t))
+            && !self.has_own_menu(x, y)
         {
             self.window_menu_trigger()
         } else {
             WindowMenuTrigger::None
         };
         self.host.titlebar.act(Event::SecondaryDown { trigger });
+    }
+
+    /// Whether a secondary press at (x, y) is taken by the region under it, or by an element
+    /// around that: an app's own menu there stands in place of the window's.
+    fn has_own_menu(&self, x: f32, y: f32) -> bool {
+        let Some(path) = self.secondary_target(x, y) else { return false };
+        self.tree.nodes.iter().any(|n| n.path == *path && n.handlers.on_secondary_press.is_some())
     }
 
     /// A secondary release that ends the press `secondary_region_down` noted on a drag region
