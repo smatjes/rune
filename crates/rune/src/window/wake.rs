@@ -25,6 +25,7 @@ pub(crate) enum WakeEvent {
     ColorScheme(usize, crate::ColorScheme),
     #[cfg(not(target_arch = "wasm32"))]
     WindowBackdrop(usize, crate::WindowBackdrop),
+    Transparent(usize, bool),
     ResizeAnchor(usize, crate::ResizeAnchor),
     SizeLimits(usize, crate::window::spec::WindowSizeLimits),
     AspectRatio(usize, Option<(f32, f32)>),

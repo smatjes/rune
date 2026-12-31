@@ -78,6 +78,60 @@ impl Host {
         self.sync_window_backdrop(false);
     }
 
+    /// Switches the window between opaque and translucent in place: AppKit's window, the
+    /// surface's alpha mode and the runtime follow together, before the next frame.
+    #[cfg(target_os = "macos")]
+    pub(in crate::window) fn set_transparent(&mut self, on: bool) {
+        if self.options.transparent == on { return; }
+        self.options.transparent = on;
+        // (Without a window or a surface now, the next one is made with it.)
+        let Some(w) = self.win.as_mut() else { return };
+        let (Some((gpu, _)), Some(surface)) = (self.gpu.as_ref(), w.surface.as_ref()) else {
+            w.window.set_transparent(on);
+            return;
+        };
+        let mut config = w.config.clone();
+        let translucent = if on { crate::render::translucency::mode(surface, &gpu.adapter) } else { None };
+        config.alpha_mode = translucent.unwrap_or(wgpu::CompositeAlphaMode::Opaque);
+        match crate::window::surface::configure(surface, gpu, &config) {
+            Ok(()) => w.surface_ok = true,
+            Err(error) => {
+                eprintln!("rune: this window stays as it is: {error}");
+                self.options.transparent = !on;
+                // The refused configuration replaced the old one: the next frame configures again.
+                w.surface_ok = false;
+                w.request_redraw();
+                return;
+            }
+        }
+        w.config = config;
+        w.window.set_transparent(on);
+        // The window server takes a translucent window's shadow from its pixels, once they are there.
+        w.native.shadow = None;
+        if crate::platform::macos::window_shape::resamples(&w.window, on) {
+            if w.native.present.is_none() {
+                let log = w.native.present_log.clone().unwrap_or_else(|| std::sync::Arc::new(crate::frame::present_time::metal::Log::untraced()));
+                w.native.present = crate::frame::present_time::metal::LayerHook::attach(surface, log.clone());
+                w.native.present_log = Some(log);
+            }
+            if w.native.present.is_some() {
+                let log = w.native.present_log.clone();
+                w.native.shadow = log.and_then(|log| crate::platform::macos::window_shape::Shadow::new(&w.window, log, true));
+            }
+        }
+        w.note_surface_configured();
+        w.damage.reset();
+        let rt = self.app.rt_mut();
+        rt.transparent = on && w.config.alpha_mode != wgpu::CompositeAlphaMode::Opaque;
+        rt.invalidate();
+        self.reset_frame_hold();
+        if let Some(w) = self.win.as_ref() { w.request_redraw(); }
+    }
+
+    /// Only macOS switches an open window.
+    #[cfg(not(target_os = "macos"))]
+    pub(in crate::window) fn set_transparent(&mut self, _on: bool) {}
+
     /// Synchronizes the window's OS system backdrop and updates `Cx::window_backdrop()`.
     /// When `WindowBackdrop::None` has never been activated on this `HWND`, makes zero DWM calls.
     pub(in crate::window) fn sync_window_backdrop(&mut self, force_reapply: bool) {

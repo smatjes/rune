@@ -382,6 +382,21 @@ impl WindowHandle {
         #[cfg(target_arch = "wasm32")]
         let _ = backdrop;
     }
+    /// Makes the open window translucent, or opaque again, as
+    /// [`WindowOptions::transparent`](crate::WindowOptions::transparent) does at creation:
+    /// the window, its content and its size stay. An app whose see-through ground is a setting
+    /// can open opaque windows, which cost the compositor nothing, and switch them when it is
+    /// turned on. Native [`El::system_material`](crate::El::system_material)s show from the next
+    /// frame on. Retained across native window recreation; a request made before the window
+    /// starts applies once it does. Safe to call from any thread.
+    ///
+    /// macOS only: elsewhere a window keeps what it was created with.
+    pub fn set_transparent(&self, on: bool) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.send(move |slot| WakeEvent::Transparent(slot, on));
+        #[cfg(target_arch = "wasm32")]
+        let _ = on;
+    }
     /// Physical desktop pixels; retained across recreation. On macOS, resolved against connected
     /// displays' backing scales; for unambiguous mixed-scale moves when physical display rects
     /// overlap, use [`Self::set_logical_position`]. Unsupported on Wayland.
